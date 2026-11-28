@@ -64,7 +64,7 @@ therefore, it is suitable for finetuning on downstream tasks but not a good choi
     conda create --name longformer python=3.7
     conda activate longformer
     conda install cudatoolkit=10.0
-    pip install git+https://github.com/allenai/longformer.git
+    pip install git+https://github.com/letamquang-ai/Heat_Longformer.git
     ```
 
 3. Run the model
