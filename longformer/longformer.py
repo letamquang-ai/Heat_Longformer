@@ -42,14 +42,7 @@ class LongformerConfig(RobertaConfig):
         **kwargs
     ):
         super().__init__(**kwargs)
-
-        if attention_heat_kernel is not None:
-            heat_kernel = attention_heat_kernel
-        if attention_heat_kernel_order is not None:
-            heat_kernel_order = attention_heat_kernel_order
-        if attention_heat_kernel_theta is not None:
-            theta = attention_heat_kernel_theta
-
+        
         self.attention_window = attention_window
         self.attention_dilation = attention_dilation
         self.autoregressive = autoregressive
