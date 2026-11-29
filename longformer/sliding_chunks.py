@@ -206,26 +206,3 @@ def _heat_kernel_weights_cpu(w, order, theta):
 def truncated_heat_kernel_weights(w, order, theta, device, dtype):
     values = _heat_kernel_weights_cpu(int(w), int(order), float(theta))
     return torch.tensor(values, device=device, dtype=torch.float32).to(dtype)
-
-
-def sliding_window_matmul_qk(q, k, radius, padding_value=0.0):
-    # q,k: [B,N,H,D]; result: [B,N,H,2*radius+1].
-    assert q.shape == k.shape
-    if radius == 0:
-        return (q * k).sum(dim=-1, keepdim=True)
-    kp = F.pad(k, (0, 0, 0, 0, radius, radius), value=padding_value)
-    kw = kp.unfold(1, 2 * radius + 1, 1).permute(0, 1, 2, 4, 3)
-    scores = torch.einsum("bnhd,bnhcd->bnhc", q, kw)
-    mask_invalid_locations(scores, radius, 1, False)
-    return scores
-
-
-def sliding_window_matmul_pv(prob, v, radius):
-    # prob: [B,N,H,2*radius+1], v: [B,N,H,D].
-    assert prob.shape[:3] == v.shape[:3]
-    assert prob.size(-1) == 2 * radius + 1
-    if radius == 0:
-        return prob[..., 0:1] * v
-    vp = F.pad(v, (0, 0, 0, 0, radius, radius), value=0.0)
-    vw = vp.unfold(1, 2 * radius + 1, 1).permute(0, 1, 2, 4, 3)
-    return torch.einsum("bnhc,bnhcd->bnhd", prob, vw)
