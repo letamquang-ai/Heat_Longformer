@@ -56,7 +56,7 @@ class LongformerConfig(RobertaConfig):
         self.attention_heat_kernel = attention_heat_kernel
         self.attention_heat_kernel_order = attention_heat_kernel_order
         self.attention_heat_kernel_theta = attention_heat_kernel_theta
-        assert attention_heat_kernel_order >= 0 and attention_heat_kernel_theta >= 0
+        assert self.attention_heat_kernel_order >= 0 and self.attention_heat_kernel_theta >= 0
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
 
 
