@@ -205,7 +205,10 @@ class LongformerSelfAttention(nn.Module):
             attn_weights = sliding_chunks_no_overlap_matmul_qk(q, k, self.attention_window, padding_value=0)
         else:
             raise False
-        if not self.heat_kernel:
+        if self.heat_kernel:
+            radius = self.attention_window * self.heat_kernel_order
+            mask_invalid_locations(attn_weights, radius, self.attention_dilation, False)
+        else:
             mask_invalid_locations(attn_weights, self.attention_window, self.attention_dilation, False)
         if remove_from_windowed_attention_mask is not None:
             # This implementation is fast and takes very little memory because num_heads x hidden_size = 1
