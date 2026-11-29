@@ -30,32 +30,43 @@ class LongformerForMaskedLM(RobertaForMaskedLM):
 
 
 class LongformerConfig(RobertaConfig):
-    def __init__(self, attention_window: List[int] = None, attention_dilation: List[int] = None,
-                 autoregressive: bool = False, attention_mode: str = 'sliding_chunks',
-                 attention_heat_kernel: bool = True, attention_heat_kernel_order: int = 16,
-                 attention_heat_kernel_theta: float = 0.01, **kwargs):
-        """
-        Args:
-            attention_window: list of attention window sizes of length = number of layers.
-                window size = number of attention locations on each side.
-                For an affective window size of 512, use `attention_window=[256]*num_layers`
-                which is 256 on each side.
-            attention_dilation: list of attention dilation of length = number of layers.
-                attention dilation of `1` means no dilation.
-            autoregressive: do autoregressive attention or have attention of both sides
-            attention_mode: 'n2' for regular n^2 self-attention, 'tvm' for TVM implemenation of Longformer
-                selfattention, 'sliding_chunks' for another implementation of Longformer selfattention
-        """
+    def __init__(
+        self,
+        attention_window: List[int] = None,
+        attention_dilation: List[int] = None,
+        autoregressive: bool = False,
+        attention_mode: str = 'sliding_chunks',
+        heat_kernel: bool = True,
+        heat_kernel_order: int = 16,
+        theta: float = 0.01,
+        **kwargs
+    ):
         super().__init__(**kwargs)
+
+        if attention_heat_kernel is not None:
+            heat_kernel = attention_heat_kernel
+        if attention_heat_kernel_order is not None:
+            heat_kernel_order = attention_heat_kernel_order
+        if attention_heat_kernel_theta is not None:
+            theta = attention_heat_kernel_theta
+
         self.attention_window = attention_window
         self.attention_dilation = attention_dilation
         self.autoregressive = autoregressive
         self.attention_mode = attention_mode
-        self.attention_heat_kernel = attention_heat_kernel
-        self.attention_heat_kernel_order = attention_heat_kernel_order
-        self.attention_heat_kernel_theta = attention_heat_kernel_theta
-        assert self.attention_heat_kernel_order >= 0 and self.attention_heat_kernel_theta >= 0
-        assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
+
+        self.heat_kernel = heat_kernel
+        self.heat_kernel_order = heat_kernel_order
+        self.theta = theta
+
+        assert self.heat_kernel_order >= 1
+        assert self.theta >= 0
+        assert self.attention_mode in [
+            'tvm',
+            'sliding_chunks',
+            'n2',
+            'sliding_chunks_no_overlap',
+        ]
 
 
 class LongformerSelfAttention(nn.Module):
@@ -84,9 +95,25 @@ class LongformerSelfAttention(nn.Module):
         self.attention_dilation = config.attention_dilation[self.layer_id]
         self.attention_mode = config.attention_mode
         self.autoregressive = config.autoregressive
-        self.attention_heat_kernel = config.attention_heat_kernel
-        self.attention_heat_kernel_order = config.attention_heat_kernel_order
-        self.attention_heat_kernel_theta = config.attention_heat_kernel_theta
+        self.heat_kernel = config.heat_kernel
+        self.heat_kernel_order = config.heat_kernel_order
+        
+        if self.heat_kernel:
+            theta_init = max(float(config.theta), 1e-6)
+        
+            # Inverse softplus: softplus(raw_theta) = theta_init.
+            if theta_init > 20:
+                raw_theta_init = theta_init
+            else:
+                raw_theta_init = math.log(math.expm1(theta_init))
+        
+            # One independent learnable theta per attention head, per layer.
+            self.theta = nn.Parameter(
+                torch.full((self.num_heads,), raw_theta_init)
+            )
+        else:
+            self.register_parameter("theta", None)
+
         assert self.attention_window > 0
         assert self.attention_dilation > 0
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'sliding_chunks_no_overlap']
@@ -157,21 +184,28 @@ class LongformerSelfAttention(nn.Module):
             k = k.float().contiguous()
             attn_weights = diagonaled_mm_tvm(q, k, self.attention_window, self.attention_dilation, False, 0, False)
         elif self.attention_mode == "sliding_chunks":
-            if self.attention_heat_kernel:
-                radius = self.attention_window * self.attention_heat_kernel_order
+            if self.heat_kernel:
+                radius = self.attention_window * self.heat_kernel_order
+            
                 attn_weights = sliding_chunks_matmul_qk(q, k, radius, padding_value=0)
-                hw = truncated_heat_kernel_weights(self.attention_window,
-                    self.attention_heat_kernel_order, self.attention_heat_kernel_theta,
-                    attn_weights.device, torch.float32)
-                hb = torch.where(hw > 0, hw.log(), torch.full_like(hw, -float("inf")))
-                attn_weights = attn_weights + hb.view(1, 1, 1, -1).to(attn_weights.dtype)
+            
+                valid_tokens = None if key_padding_mask is None else ~key_padding_mask
+            
+                heat_bias = self.compute_heat_kernel_log_bias(
+                    seq_len=seq_len,
+                    batch_size=bsz,
+                    device=attn_weights.device,
+                    valid_tokens=valid_tokens,
+                )
+            
+                attn_weights = attn_weights + heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype)
             else:
                 attn_weights = sliding_chunks_matmul_qk(q, k, self.attention_window, padding_value=0)
         elif self.attention_mode == "sliding_chunks_no_overlap":
             attn_weights = sliding_chunks_no_overlap_matmul_qk(q, k, self.attention_window, padding_value=0)
         else:
             raise False
-        if not self.attention_heat_kernel:
+        if not self.heat_kernel:
             mask_invalid_locations(attn_weights, self.attention_window, self.attention_dilation, False)
         if remove_from_windowed_attention_mask is not None:
             # This implementation is fast and takes very little memory because num_heads x hidden_size = 1
@@ -186,8 +220,8 @@ class LongformerSelfAttention(nn.Module):
             if self.attention_mode == 'tvm':
                 d_mask = diagonaled_mm_tvm(ones, float_mask, self.attention_window, self.attention_dilation, False, 0, False)
             elif self.attention_mode == "sliding_chunks":
-                if self.attention_heat_kernel:
-                    radius = self.attention_window * self.attention_heat_kernel_order
+                if self.heat_kernel:
+                    radius = self.attention_window * self.heat_kernel_order
                     d_mask = sliding_chunks_matmul_qk(ones, float_mask, radius, padding_value=0)
                 else:
                     d_mask = sliding_chunks_matmul_qk(ones, float_mask, self.attention_window, padding_value=0)
@@ -233,8 +267,8 @@ class LongformerSelfAttention(nn.Module):
             v = v.float().contiguous()
             attn += diagonaled_mm_tvm(attn_probs, v, self.attention_window, self.attention_dilation, True, 0, False)
         elif self.attention_mode == "sliding_chunks":
-            if self.attention_heat_kernel:
-                radius = self.attention_window * self.attention_heat_kernel_order
+            if self.heat_kernel:
+                radius = self.attention_window * self.heat_kernel_order
                 attn += sliding_chunks_matmul_pv(attn_probs, v, radius)
             else:
                 attn += sliding_chunks_matmul_pv(attn_probs, v, self.attention_window)
@@ -298,3 +332,139 @@ class LongformerSelfAttention(nn.Module):
                 attn_weights = attn_weights.permute(0, 2, 1, 3)
         outputs = (context_layer, attn_weights) if output_attentions else (context_layer,)
         return outputs
+
+    def compute_heat_kernel_log_bias(
+        self,
+        seq_len: int,
+        batch_size: int,
+        device: torch.device,
+        valid_tokens: torch.Tensor = None,
+    ) -> torch.Tensor:
+        """
+        Computes log H_theta for the finite sequence graph.
+    
+        Returns:
+            Tensor of shape [batch_size, num_heads, seq_len, 2*radius+1]
+    
+        The graph connects positions i,j if 0 < |i-j| <= w.
+        P = I - L/(2w), where L is the graph Laplacian.
+    
+        No dense [seq_len, seq_len] matrix is constructed.
+        """
+        w = self.attention_window
+        R = self.heat_kernel_order
+        radius = w * R
+        band_size = 2 * radius + 1
+    
+        dtype = torch.float32
+    
+        if valid_tokens is None:
+            valid_tokens = torch.ones(batch_size, seq_len, device=device, dtype=torch.bool)
+        else:
+            valid_tokens = valid_tokens.to(device=device, dtype=torch.bool)
+    
+        valid_float = valid_tokens.to(dtype)
+    
+        # ---------------------------------------------------------
+        # Compute degree(i) = number of valid neighbors of i.
+        # ---------------------------------------------------------
+        positions = torch.arange(seq_len, device=device)
+    
+        prefix = F.pad(valid_float.cumsum(dim=-1), (1, 0))
+    
+        left = (positions - w).clamp(min=0)
+        right = (positions + w + 1).clamp(max=seq_len)
+    
+        degree = prefix[:, right] - prefix[:, left] - valid_float
+    
+        # ---------------------------------------------------------
+        # Represent P^r[i,j] using offsets d = j-i.
+        #
+        # A[b,i,d+radius] = P^r[i, i+d]
+        # ---------------------------------------------------------
+        offsets = torch.arange(-radius, radius + 1, device=device)
+    
+        absolute_positions = positions[:, None] + offsets[None, :]
+    
+        in_bounds = (absolute_positions >= 0) & (absolute_positions < seq_len)
+    
+        safe_positions = absolute_positions.clamp(min=0, max=seq_len - 1)
+    
+        valid_band = in_bounds.unsqueeze(0) & valid_tokens[:, safe_positions]
+    
+        degree_band = degree[:, safe_positions]
+    
+        # P^0 = I.
+        A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
+    
+        A[:, :, radius] = valid_float
+    
+        # ---------------------------------------------------------
+        # Learnable Poisson coefficients:
+        #
+        # exp(-theta) * theta^r / r!
+        #
+        # theta has shape [num_heads].
+        # ---------------------------------------------------------
+        theta = F.softplus(self.theta.float())
+    
+        orders = torch.arange(R + 1, device=device, dtype=dtype)
+    
+        log_coefficients = (
+            -theta[:, None]
+            + orders[None, :] * theta.log()[:, None]
+            - torch.lgamma(orders + 1)[None, :]
+        )
+    
+        # Accumulate the mixture in log-space.
+        # Shape: [B, H, L, 2*radius+1].
+        log_heat = torch.full(
+            (batch_size, self.num_heads, seq_len, band_size),
+            -float("inf"),
+            device=device,
+            dtype=dtype,
+        )
+    
+        columns = torch.arange(band_size, device=device)
+    
+        # Indices for a sliding sum of width 2w+1.
+        sum_left = (columns - w).clamp(min=0)
+        sum_right = (columns + w + 1).clamp(max=band_size)
+    
+        for r in range(R + 1):
+            # Add exp(-theta) * theta^r/r! * P^r.
+            log_A = A.clamp_min(torch.finfo(dtype).tiny).log()
+            log_A = log_A.masked_fill(A == 0, -float("inf"))
+    
+            log_heat = torch.logaddexp(
+                log_heat,
+                log_A[:, None, :, :] + log_coefficients[:, r][None, :, None, None],
+            )
+    
+            if r == R:
+                break
+    
+            # -----------------------------------------------------
+            # Compute A <- A P.
+            #
+            # For each output position j:
+            #
+            # (AP)[i,j] =
+            #     sum_{k != j, |k-j|<=w} A[i,k]/(2w)
+            #     + A[i,j]*(1-degree(j)/(2w))
+            #
+            # The neighbor sum is evaluated using prefix sums.
+            # -----------------------------------------------------
+            cumulative = F.pad(A.cumsum(dim=-1), (1, 0))
+    
+            window_sum = cumulative[:, :, sum_right] - cumulative[:, :, sum_left]
+    
+            center = A
+    
+            A = (window_sum - center) / (2 * w) + center * (1.0 - degree_band / (2 * w))
+    
+            # Do not allow transitions into padding or outside
+            # the finite sequence.
+            A = A.masked_fill(~valid_band, 0.0)
+    
+        return log_heat
