@@ -34,7 +34,7 @@ class LongformerConfig(RobertaConfig):
     def __init__(self, attention_window: List[int] = None, attention_dilation: List[int] = None,
                  autoregressive: bool = False, attention_mode: str = 'sliding_chunks',
                  attention_heat_kernel: bool = True,
-                 attention_heat_kernel_order: int = 16,
+                 attention_heat_kernel_order: int = 1,
                  attention_heat_kernel_theta: float = 1.0, **kwargs):
         """
         Args:
