@@ -38,7 +38,7 @@ def _chunk(x, w):
 
 
 def sliding_chunks_matmul_qk(q: torch.Tensor, k: torch.Tensor, w: int, padding_value: float):
-    '''Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
+    '''Matrix multiplication of query x key tensors using with a sliding window attention pattern.
     This implementation splits the input into overlapping chunks of size 2w (e.g. 512 for pretrained Longformer)
     with an overlap of size w'''
     bsz, seqlen, num_heads, head_dim = q.size()
@@ -174,35 +174,3 @@ def sliding_chunks_no_overlap_matmul_pv(prob: torch.Tensor, v: torch.Tensor, w: 
     ), dim=-1)
     context = torch.einsum('bcwhpd,bcdhep->bcwhe', (chunk_prob, chunk_v_extended))
     return context.reshape(bsz, seqlen, num_heads, head_dim)
-
-
-# Translation-invariant truncated heat-kernel local attention.
-from functools import lru_cache
-
-@lru_cache(maxsize=128)
-def _heat_kernel_weights_cpu(w, order, theta):
-    if w <= 0 or order < 0 or theta < 0:
-        raise ValueError("Require w > 0, order >= 0 and theta >= 0")
-    # P is uniform over the 2*w+1 offsets in [-w, w].
-    h = [1.0]
-    out = [0.0] * (2 * order * w + 1)
-    center = order * w
-    poisson = 1.0
-    for r in range(order + 1):
-        offset = r * w
-        for i, value in enumerate(h):
-            out[center - offset + i] += poisson * value
-        if r < order:
-            nxt = [0.0] * (len(h) + 2 * w)
-            p = 1.0 / (2 * w + 1)
-            for i, value in enumerate(h):
-                for j in range(2 * w + 1):
-                    nxt[i + j] += value * p
-            h = nxt
-            poisson *= theta / float(r + 1)
-    return tuple(out)
-
-
-def truncated_heat_kernel_weights(w, order, theta, device, dtype):
-    values = _heat_kernel_weights_cpu(int(w), int(order), float(theta))
-    return torch.tensor(values, device=device, dtype=torch.float32).to(dtype)
