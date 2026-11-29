@@ -33,8 +33,8 @@ class LongformerForMaskedLM(RobertaForMaskedLM):
 class LongformerConfig(RobertaConfig):
     def __init__(self, attention_window: List[int] = None, attention_dilation: List[int] = None,
                  autoregressive: bool = False, attention_mode: str = 'sliding_chunks',
-                 attention_heat_kernel: bool = False,
-                 attention_heat_kernel_order: int = 3,
+                 attention_heat_kernel: bool = True,
+                 attention_heat_kernel_order: int = 16,
                  attention_heat_kernel_theta: float = 1.0, **kwargs):
         """
         Args:
@@ -58,7 +58,7 @@ class LongformerConfig(RobertaConfig):
         self.attention_heat_kernel_theta = attention_heat_kernel_theta
         assert attention_heat_kernel_order >= 0 and attention_heat_kernel_theta >= 0
         if attention_heat_kernel:
-            assert attention_mode == 'sliding_chunks'
+            assert self.attention_mode == 'sliding_chunks'
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
 
 
