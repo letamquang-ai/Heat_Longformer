@@ -3,8 +3,8 @@ import math
 import torch
 from torch import nn
 import torch.nn.functional as F
-from longformer.diagonaled_mm_tvm import diagonaled_mm as diagonaled_mm_tvm, mask_invalid_locations
-from longformer.sliding_chunks import sliding_chunks_matmul_qk, sliding_chunks_matmul_pv, truncated_heat_kernel_weights
+from longformer.diagonaled_mm_tvm import diagonaled_mm as diagonaled_mm_tvm, mask_invalid_locations, truncated_heat_kernel_weights
+from longformer.sliding_chunks import sliding_chunks_matmul_qk, sliding_chunks_matmul_pv
 from longformer.sliding_chunks import sliding_chunks_no_overlap_matmul_qk, sliding_chunks_no_overlap_matmul_pv
 from transformers.modeling_roberta import RobertaConfig, RobertaModel, RobertaForMaskedLM
 
@@ -32,9 +32,8 @@ class LongformerForMaskedLM(RobertaForMaskedLM):
 class LongformerConfig(RobertaConfig):
     def __init__(self, attention_window: List[int] = None, attention_dilation: List[int] = None,
                  autoregressive: bool = False, attention_mode: str = 'sliding_chunks',
-                 attention_heat_kernel: bool = True,
-                 attention_heat_kernel_order: int = 1,
-                 attention_heat_kernel_theta: float = 1.0, **kwargs):
+                 attention_heat_kernel: bool = True, attention_heat_kernel_order: int = 16,
+                 attention_heat_kernel_theta: float = 0.01, **kwargs):
         """
         Args:
             attention_window: list of attention window sizes of length = number of layers.
@@ -88,7 +87,6 @@ class LongformerSelfAttention(nn.Module):
         self.attention_heat_kernel = config.attention_heat_kernel
         self.attention_heat_kernel_order = config.attention_heat_kernel_order
         self.attention_heat_kernel_theta = config.attention_heat_kernel_theta
-
         assert self.attention_window > 0
         assert self.attention_dilation > 0
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'sliding_chunks_no_overlap']
@@ -173,7 +171,7 @@ class LongformerSelfAttention(nn.Module):
             attn_weights = sliding_chunks_no_overlap_matmul_qk(q, k, self.attention_window, padding_value=0)
         else:
             raise False
-        if not (self.attention_mode == 'sliding_chunks' and self.attention_heat_kernel):
+        if not self.attention_heat_kernel:
             mask_invalid_locations(attn_weights, self.attention_window, self.attention_dilation, False)
         if remove_from_windowed_attention_mask is not None:
             # This implementation is fast and takes very little memory because num_heads x hidden_size = 1
@@ -198,8 +196,9 @@ class LongformerSelfAttention(nn.Module):
 
             attn_weights += d_mask
         assert list(attn_weights.size())[:3] == [bsz, seq_len, self.num_heads]
-        if self.attention_mode == 'sliding_chunks' and self.attention_heat_kernel:
-            assert attn_weights.size(dim=3) == 2 * self.attention_window * self.attention_heat_kernel_order + 1
+        if self.attention_heat_kernel:
+            radius = self.attention_window * self.attention_heat_kernel_order
+            assert attn_weights.size(dim=3) in [radius * 2 + 1, radius * 3]
         else:
             assert attn_weights.size(dim=3) in [self.attention_window * 2 + 1, self.attention_window * 3]
 
