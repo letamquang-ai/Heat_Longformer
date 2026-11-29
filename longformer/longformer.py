@@ -162,7 +162,7 @@ class LongformerSelfAttention(nn.Module):
         elif self.attention_mode == "sliding_chunks":
             if self.attention_heat_kernel:
                 radius = self.attention_window * self.attention_heat_kernel_order
-                attn_weights = sliding_window_matmul_qk(q, k, radius, padding_value=0)
+                attn_weights = sliding_chunks_matmul_qk(q, k, radius, padding_value=0)
                 hw = truncated_heat_kernel_weights(self.attention_window,
                     self.attention_heat_kernel_order, self.attention_heat_kernel_theta,
                     attn_weights.device, torch.float32)
@@ -191,7 +191,7 @@ class LongformerSelfAttention(nn.Module):
             elif self.attention_mode == "sliding_chunks":
                 if self.attention_heat_kernel:
                     radius = self.attention_window * self.attention_heat_kernel_order
-                    d_mask = sliding_window_matmul_qk(ones, float_mask, radius, padding_value=0)
+                    d_mask = sliding_chunks_matmul_qk(ones, float_mask, radius, padding_value=0)
                 else:
                     d_mask = sliding_chunks_matmul_qk(ones, float_mask, self.attention_window, padding_value=0)
             elif self.attention_mode == "sliding_chunks_no_overlap":
@@ -237,7 +237,7 @@ class LongformerSelfAttention(nn.Module):
         elif self.attention_mode == "sliding_chunks":
             if self.attention_heat_kernel:
                 radius = self.attention_window * self.attention_heat_kernel_order
-                attn += sliding_window_matmul_pv(attn_probs, v, radius)
+                attn += sliding_chunks_matmul_pv(attn_probs, v, radius)
             else:
                 attn += sliding_chunks_matmul_pv(attn_probs, v, self.attention_window)
         elif self.attention_mode == "sliding_chunks_no_overlap":
