@@ -86,9 +86,9 @@ class LongformerSelfAttention(nn.Module):
         self.attention_dilation = config.attention_dilation[self.layer_id]
         self.attention_mode = config.attention_mode
         self.autoregressive = config.autoregressive
-        self.attention_heat_kernel = getattr(config, 'attention_heat_kernel', True)
-        self.attention_heat_kernel_order = getattr(config, 'attention_heat_kernel_order', 1)
-        self.attention_heat_kernel_theta = getattr(config, 'attention_heat_kernel_theta', 1.0)
+        self.attention_heat_kernel = config.attention_heat_kernel
+        self.attention_heat_kernel_order = config.attention_heat_kernel_order
+        self.attention_heat_kernel_theta = config.attention_heat_kernel_theta
 
         assert self.attention_window > 0
         assert self.attention_dilation > 0
