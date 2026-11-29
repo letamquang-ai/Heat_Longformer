@@ -37,12 +37,13 @@ class LongformerConfig(RobertaConfig):
         autoregressive: bool = False,
         attention_mode: str = 'sliding_chunks',
         heat_kernel: bool = True,
-        heat_kernel_order: int = 16,
-        theta: float = 0.01,
+        heat_kernel_order: int = 1,
+        theta: float = 1.0,
+        train_theta: bool = False,
         **kwargs
     ):
         super().__init__(**kwargs)
-        
+
         self.attention_window = attention_window
         self.attention_dilation = attention_dilation
         self.autoregressive = autoregressive
@@ -51,6 +52,7 @@ class LongformerConfig(RobertaConfig):
         self.heat_kernel = heat_kernel
         self.heat_kernel_order = heat_kernel_order
         self.theta = theta
+        self.train_theta = train_theta
 
         assert self.heat_kernel_order >= 1
         assert self.theta >= 0
@@ -90,6 +92,7 @@ class LongformerSelfAttention(nn.Module):
         self.autoregressive = config.autoregressive
         self.heat_kernel = config.heat_kernel
         self.heat_kernel_order = config.heat_kernel_order
+        self.train_theta = config.train_theta
         
         if self.heat_kernel:
             theta_init = max(float(config.theta), 1e-6)
@@ -102,7 +105,8 @@ class LongformerSelfAttention(nn.Module):
         
             # One independent learnable theta per attention head, per layer.
             self.theta = nn.Parameter(
-                torch.full((self.num_heads,), raw_theta_init)
+                torch.full((self.num_heads,), raw_theta_init),
+                requires_grad=self.train_theta,
             )
         else:
             self.register_parameter("theta", None)
