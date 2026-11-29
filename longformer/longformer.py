@@ -226,8 +226,8 @@ class LongformerSelfAttention(nn.Module):
 
             attn_weights += d_mask
         assert list(attn_weights.size())[:3] == [bsz, seq_len, self.num_heads]
-        if self.attention_heat_kernel:
-            radius = self.attention_window * self.attention_heat_kernel_order
+        if self.heat_kernel:
+            radius = self.attention_window * self.heat_kernel_order
             assert attn_weights.size(dim=3) in [radius * 2 + 1, radius * 3]
         else:
             assert attn_weights.size(dim=3) in [self.attention_window * 2 + 1, self.attention_window * 3]
