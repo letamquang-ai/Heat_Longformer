@@ -323,6 +323,32 @@ def mask_invalid_locations(input_tensor: torch.Tensor, w: int, d: Union[torch.Te
         ending_mask = ending_mask[:, -seq_len:].expand(ending_input.size())
         ending_input.masked_fill_(ending_mask, -float('inf'))
 
+def _heat_kernel_weights_cpu(w, order, theta):
+    if w <= 0 or order < 0 or theta < 0:
+        raise ValueError("Require w > 0, order >= 0 and theta >= 0")
+    # P is uniform over the 2*w+1 offsets in [-w, w].
+    h = [1.0]
+    out = [0.0] * (2 * order * w + 1)
+    center = order * w
+    poisson = 1.0
+    for r in range(order + 1):
+        offset = r * w
+        for i, value in enumerate(h):
+            out[center - offset + i] += poisson * value
+        if r < order:
+            nxt = [0.0] * (len(h) + 2 * w)
+            p = 1.0 / (2 * w + 1)
+            for i, value in enumerate(h):
+                for j in range(2 * w + 1):
+                    nxt[i + j] += value * p
+            h = nxt
+            poisson *= theta / float(r + 1)
+    return tuple(out)
+
+def truncated_heat_kernel_weights(w, order, theta, device, dtype):
+    values = _heat_kernel_weights_cpu(int(w), int(order), float(theta))
+    return torch.tensor(values, device=device, dtype=torch.float32).to(dtype)
+
 
 diagonaled_mm = DiagonaledMM.apply
 
