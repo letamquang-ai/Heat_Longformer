@@ -56,12 +56,7 @@ class LongformerConfig(RobertaConfig):
 
         assert self.heat_kernel_order >= 1
         assert self.theta >= 0
-        assert self.attention_mode in [
-            'tvm',
-            'sliding_chunks',
-            'n2',
-            'sliding_chunks_no_overlap',
-        ]
+        assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
 
 
 class LongformerSelfAttention(nn.Module):
