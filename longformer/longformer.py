@@ -94,11 +94,9 @@ class LongformerSelfAttention(nn.Module):
         self.heat_kernel_order = config.heat_kernel_order
         self.train_theta = config.train_theta
         
-        if self.heat_kernel:
-            theta_init = max(float(config.theta), 0.1)
-        
+        if self.heat_kernel:        
             self.theta = nn.Parameter(
-                torch.full((self.num_heads,), theta_init),
+                torch.full((self.num_heads,), config.theta),
                 requires_grad=self.train_theta,
             )
         else:
