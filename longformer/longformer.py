@@ -102,7 +102,7 @@ class LongformerSelfAttention(nn.Module):
                 requires_grad=self.train_theta,
             )
         else:
-            self.register_parameter("raw_theta", None)
+            self.register_parameter("theta", None)
 
         assert self.attention_window > 0
         assert self.attention_dilation > 0
