@@ -169,7 +169,7 @@ class LongformerSelfAttention(nn.Module):
             if self.heat_kernel:
                 radius = self.attention_window * self.heat_kernel_order
                 attn_weights = sliding_chunks_matmul_qk(q, k, radius, padding_value=0)
-                heat_bias = self.compute_heat_kernel_log_bias(seq_len, bsz, attn_weights.device)
+                heat_bias = self.compute_heat_kernel(seq_len, bsz, attn_weights.device)
                 attn_weights = attn_weights + heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype) / math.sqrt(self.head_dim)
             else:
                 attn_weights = sliding_chunks_matmul_qk(q, k, self.attention_window, padding_value=0)
@@ -308,7 +308,7 @@ class LongformerSelfAttention(nn.Module):
         outputs = (context_layer, attn_weights) if output_attentions else (context_layer,)
         return outputs
 
-    def compute_heat_kernel_log_bias(self, seq_len: int, batch_size: int, device: torch.device) -> torch.Tensor:
+    def compute_heat_kernel(self, seq_len: int, batch_size: int, device: torch.device) -> torch.Tensor:
         """
         Computes log H_theta for the finite sequence graph.
     
