@@ -54,8 +54,6 @@ class LongformerConfig(RobertaConfig):
         self.theta = theta
         self.train_theta = train_theta
 
-        assert self.heat_kernel_order >= 1
-        assert self.theta >= 0
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
 
 
@@ -89,7 +87,8 @@ class LongformerSelfAttention(nn.Module):
         self.heat_kernel_order = config.heat_kernel_order
         self.train_theta = config.train_theta
         
-        if self.heat_kernel:        
+        if self.heat_kernel:
+            assert self.heat_kernel_order > 0
             self.theta = nn.Parameter(
                 torch.full((self.num_heads,), config.theta),
                 requires_grad=self.train_theta,
