@@ -38,8 +38,8 @@ class LongformerConfig(RobertaConfig):
         attention_mode: str = 'sliding_chunks',
         heat_kernel: bool = True,
         heat_kernel_order: int = 16,
-        theta: float = 1.0,
-        train_theta: bool = False,
+        theta: float = 4.0,
+        train_theta: bool = True,
         **kwargs
     ):
         super().__init__(**kwargs)
@@ -178,7 +178,7 @@ class LongformerSelfAttention(nn.Module):
                 radius = self.attention_window * self.heat_kernel_order
                 attn_weights = sliding_chunks_matmul_qk(q, k, radius, padding_value=0)
                 heat_bias = self.compute_heat_kernel_log_bias(seq_len, bsz, attn_weights.device)
-                attn_weights = attn_weights + heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype)
+                attn_weights = attn_weights + heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype) / math.sqrt(self.head_dim)
             else:
                 attn_weights = sliding_chunks_matmul_qk(q, k, self.attention_window, padding_value=0)
         elif self.attention_mode == "sliding_chunks_no_overlap":
@@ -368,4 +368,4 @@ class LongformerSelfAttention(nn.Module):
             A = (window_sum - A) / (2 * w) + A * (1.0 - degree_band / (2 * w))
             A = A.masked_fill(~in_bounds.unsqueeze(0), 0.0)
     
-        return log_heat / math.sqrt(self.head_dim)
+        return log_heat
