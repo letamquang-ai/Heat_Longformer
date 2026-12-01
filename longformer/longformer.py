@@ -36,10 +36,10 @@ class LongformerConfig(RobertaConfig):
         attention_dilation: List[int] = None,
         autoregressive: bool = False,
         attention_mode: str = 'sliding_chunks',
-        heat_kernel: bool = True,
-        heat_kernel_order: int = 16,
-        theta: float = 4.0,
-        train_theta: bool = True,
+        heat_kernel: bool = False,
+        heat_kernel_order: int = 1,
+        theta: float = 1.0,
+        train_theta: bool = False,
         **kwargs
     ):
         super().__init__(**kwargs)
