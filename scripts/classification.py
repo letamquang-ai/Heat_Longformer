@@ -165,7 +165,9 @@ class LongformerClassifier(pl.LightningModule):
 
     def forward(self, input_ids, attention_mask, labels=None):
         if hasattr(self.model_config, 'attention_mode'):
-            attn_window = self.model_config.attention_window[0]//2 if self.model_config.attention_mode == 'sliding_chunks3' else self.model_config.attention_window[0] 
+            attn_window = self.model_config.attention_window[0]//2 if self.model_config.attention_mode == 'sliding_chunks3' else self.model_config.attention_window[0]
+            if self.model_config.heat_kernel:
+                attn_window *= self.model_config.heat_kernel_order
             input_ids, attention_mask = pad_to_window_size(
                 input_ids, attention_mask, attn_window, self.tokenizer.pad_token_id)
         if not self.hparams.use_roberta:
@@ -334,18 +336,18 @@ class LongformerClassifier(pl.LightningModule):
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model_dir', dest='model_dir', default='longformer-base-4096/', help='path to the model')
-    parser.add_argument('--config_path', default=None, help='path to the config (if not setting dir)')
-    parser.add_argument('--checkpoint_path', default=None, help='path to the model (if not setting checkpoint)')
+    parser.add_argument('--config_path', default='longformer-base-4096/', help='path to the config (if not setting dir)')
+    parser.add_argument('--checkpoint_path', default='longformer-base-4096/', help='path to the model (if not setting checkpoint)')
     parser.add_argument('--attention_mode', default='sliding_chunks')
     parser.add_argument('--tokenizer', default='roberta-base')
     parser.add_argument('--train_file')
     parser.add_argument('--dev_file')
     parser.add_argument('--test_file')
-    parser.add_argument('--input_dir', default=None, help='optionally provide a directory of the data and train/test/dev files will be automatically detected')
-    parser.add_argument('--batch_size', default=1, type=int)
-    parser.add_argument('--grad_accum', default=1, type=int)
+    parser.add_argument('--input_dir', default='data/hyperpartisan', help='optionally provide a directory of the data and train/test/dev files will be automatically detected')
+    parser.add_argument('--batch_size', default=8, type=int)
+    parser.add_argument('--grad_accum', default=4, type=int)
     parser.add_argument('--gpus', default=1)
-    parser.add_argument('--seed', default=1918, type=int)
+    parser.add_argument('--seed', default=42, type=int)
     parser.add_argument('--fp16', default=False, action='store_true')
     parser.add_argument('--test_only', default=False, action='store_true')
     parser.add_argument('--test_checkpoint', default=None)
@@ -353,19 +355,19 @@ def parse_args():
     parser.add_argument('--val_percent_check', default=1.0, type=float)
     parser.add_argument('--train_percent_check', default=1.0, type=float)
     parser.add_argument('--val_check_interval', default=1.0, type=float)
-    parser.add_argument('--num_epochs', default=1, type=int)
+    parser.add_argument('--num_epochs', default=15, type=int)
     parser.add_argument('--do_predict', default=False, action='store_true')
-    parser.add_argument("--lr", type=float, default=2e-5)
-    parser.add_argument("--weight_decay", default=0.0, type=float, help="Weight decay if we apply some.")
+    parser.add_argument("--lr", type=float, default=3e-5)
+    parser.add_argument("--weight_decay", default=0.01, type=float, help="Weight decay if we apply some.")
     parser.add_argument("--adam_epsilon", default=1e-8, type=float, help="Epsilon for Adam optimizer.")
     parser.add_argument("--warmup_steps", default=0.1, type=float, help="Linear warmup over warmup_steps.")
-    parser.add_argument("--num_workers", default=4, type=int, help="kwarg passed to DataLoader")
+    parser.add_argument("--num_workers", default=16, type=int, help="kwarg passed to DataLoader")
     parser.add_argument("--adafactor", action="store_true")
-    parser.add_argument('--save_dir', required=True)
+    parser.add_argument('--save_dir', default='results/hyperpartisan/seed_42')
     parser.add_argument('--num_labels', default=-1, type=int,
         help='if -1, it automatically finds number of labels.'
         'for larger datasets precomute this and manually set')
-    parser.add_argument('--attention_window', default=None, type=int)
+    parser.add_argument('--attention_window', default=128, type=int)
     parser.add_argument('--num_samples', default=None, type=int)
     parser.add_argument('--add_tokens', default=False, action='store_true', help='set True if model pretraining includes s2 data.')
     parser.add_argument('--use_roberta', default=False, action='store_true', help='Use the roberta baseline instead')
