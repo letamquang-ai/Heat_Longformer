@@ -38,7 +38,7 @@ class LongformerConfig(RobertaConfig):
         attention_mode: str = 'sliding_chunks',
         heat_kernel: bool = False,
         heat_kernel_order: int = 1,
-        theta: float = 1.0,
+        theta: float = 0.0,
         train_theta: bool = False,
         **kwargs
     ):
@@ -333,7 +333,7 @@ class LongformerSelfAttention(nn.Module):
         A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
         A[:, :, radius] = 1.0
     
-        theta = F.relu(self.theta.float())
+        theta = torch.exp(self.theta.float())
         orders = torch.arange(R + 1, device=device, dtype=dtype)
         coefficients = torch.exp(-theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :])
     
