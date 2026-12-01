@@ -362,7 +362,7 @@ def parse_args():
     parser.add_argument('--num_epochs', default=15, type=int)
     parser.add_argument('--do_predict', default=False, action='store_true')
     parser.add_argument("--lr", type=float, default=3e-5)
-    parser.add_argument("--weight_decay", default=0.01, type=float, help="Weight decay if we apply some.")
+    parser.add_argument("--weight_decay", default=0.0, type=float, help="Weight decay if we apply some.")
     parser.add_argument("--adam_epsilon", default=1e-8, type=float, help="Epsilon for Adam optimizer.")
     parser.add_argument("--warmup_steps", default=0.1, type=float, help="Linear warmup over warmup_steps.")
     parser.add_argument("--num_workers", default=16, type=int, help="kwarg passed to DataLoader")
