@@ -89,10 +89,7 @@ class LongformerSelfAttention(nn.Module):
         
         if self.heat_kernel:
             assert self.heat_kernel_order > 0
-            self.theta = nn.Parameter(
-                torch.full((self.num_heads,), config.theta),
-                requires_grad=self.train_theta,
-            )
+            self.theta = nn.Parameter(torch.full((self.num_heads,), config.theta), requires_grad=self.train_theta)
         else:
             self.register_parameter("theta", None)
 
@@ -170,7 +167,7 @@ class LongformerSelfAttention(nn.Module):
                 radius = self.attention_window * self.heat_kernel_order
                 attn_weights = sliding_chunks_matmul_qk(q, k, radius, padding_value=0)
                 heat_bias = self.compute_heat_kernel(seq_len, bsz, attn_weights.device)
-                attn_weights = attn_weights + heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype) / math.sqrt(self.head_dim)
+                attn_weights = attn_weights + 0.1 * heat_bias.permute(0, 2, 1, 3).to(attn_weights.dtype)
             else:
                 attn_weights = sliding_chunks_matmul_qk(q, k, self.attention_window, padding_value=0)
         elif self.attention_mode == "sliding_chunks_no_overlap":
@@ -336,21 +333,18 @@ class LongformerSelfAttention(nn.Module):
         A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
         A[:, :, radius] = 1.0
     
-        theta = F.softplus(self.theta.float())
+        theta = F.relu(self.theta.float())
         orders = torch.arange(R + 1, device=device, dtype=dtype)
+        coefficients = torch.exp(-theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :])
     
-        log_coefficients = -theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :]
-    
-        log_heat = torch.full((batch_size, self.num_heads, seq_len, band_size), -float("inf"), device=device, dtype=dtype)
+        heat = torch.zeros(batch_size, self.num_heads, seq_len, band_size, device=device, dtype=dtype)
     
         columns = torch.arange(band_size, device=device)
         sum_left = (columns - w).clamp(min=0)
         sum_right = (columns + w + 1).clamp(max=band_size)
     
         for r in range(R + 1):
-            log_A = A.clamp_min(torch.finfo(dtype).tiny).log()
-            log_A = log_A.masked_fill(A == 0, -float("inf"))
-            log_heat = torch.logaddexp(log_heat, log_A[:, None, :, :] + log_coefficients[:, r][None, :, None, None])
+            heat = heat + A[:, None, :, :] * coefficients[:, r][None, :, None, None]
     
             if r == R:
                 break
@@ -360,4 +354,4 @@ class LongformerSelfAttention(nn.Module):
             A = (window_sum - A) / (2 * w) + A * (1.0 - degree_band / (2 * w))
             A = A.masked_fill(~in_bounds.unsqueeze(0), 0.0)
     
-        return log_heat
+        return heat.clamp_min(torch.finfo(dtype).tiny).log()
