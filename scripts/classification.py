@@ -145,6 +145,10 @@ class LongformerClassifier(pl.LightningModule):
             logger.info(f'loading model from config: {config_path}, checkpoint: {checkpoint_path}')
             config = LongformerConfig.from_pretrained(config_path)
             config.attention_mode = init_args.attention_mode
+            config.heat_kernel = init_args.heat_kernel
+            config.heat_kernel_order = init_args.heat_kernel_order
+            config.theta = init_args.theta
+            config.train_theta = init_args.train_theta
             logger.info(f'attention mode set to {config.attention_mode}')
             if getattr(init_args, 'attention_window', False):
                 config.attention_window = [init_args.attention_window for _ in range(config.num_hidden_layers)]
@@ -368,6 +372,10 @@ def parse_args():
         help='if -1, it automatically finds number of labels.'
         'for larger datasets precomute this and manually set')
     parser.add_argument('--attention_window', default=128, type=int)
+    parser.add_argument('--heat_kernel', default=True, action='store_true')
+    parser.add_argument('--heat_kernel_order', default=4, type=int)
+    parser.add_argument('--theta', default=2.0, type=float)
+    parser.add_argument('--train_theta', default=True, action='store_true')
     parser.add_argument('--num_samples', default=None, type=int)
     parser.add_argument('--add_tokens', default=False, action='store_true', help='set True if model pretraining includes s2 data.')
     parser.add_argument('--use_roberta', default=False, action='store_true', help='Use the roberta baseline instead')
