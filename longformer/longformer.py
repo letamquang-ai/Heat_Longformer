@@ -333,7 +333,7 @@ class LongformerSelfAttention(nn.Module):
         A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
         A[:, :, radius] = 1.0
     
-        theta = torch.exp(300 * self.theta.float())
+        theta = F.relu(300 * self.theta.float())
         orders = torch.arange(R + 1, device=device, dtype=dtype)
         coefficients = torch.exp(-theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :])
     
