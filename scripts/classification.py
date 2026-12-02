@@ -374,7 +374,7 @@ def parse_args():
     parser.add_argument('--attention_window', default=128, type=int)
     parser.add_argument('--heat_kernel', default=True, action='store_true')
     parser.add_argument('--heat_kernel_order', default=4, type=int)
-    parser.add_argument('--theta', default=2.0, type=float)
+    parser.add_argument('--theta', default=1/300, type=float)
     parser.add_argument('--train_theta', default=True, action='store_true')
     parser.add_argument('--num_samples', default=None, type=int)
     parser.add_argument('--add_tokens', default=False, action='store_true', help='set True if model pretraining includes s2 data.')
