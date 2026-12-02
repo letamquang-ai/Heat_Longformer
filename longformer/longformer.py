@@ -39,7 +39,6 @@ class LongformerConfig(RobertaConfig):
         heat_kernel: bool = False,
         heat_kernel_order: int = 1,
         theta: float = 0.0,
-        train_theta: bool = False,
         **kwargs
     ):
         super().__init__(**kwargs)
@@ -52,7 +51,6 @@ class LongformerConfig(RobertaConfig):
         self.heat_kernel = heat_kernel
         self.heat_kernel_order = heat_kernel_order
         self.theta = theta
-        self.train_theta = train_theta
 
         assert self.attention_mode in ['tvm', 'sliding_chunks', 'n2', 'sliding_chunks_no_overlap']
 
@@ -85,11 +83,10 @@ class LongformerSelfAttention(nn.Module):
         self.autoregressive = config.autoregressive
         self.heat_kernel = config.heat_kernel
         self.heat_kernel_order = config.heat_kernel_order
-        self.train_theta = config.train_theta
         
         if self.heat_kernel:
             assert self.heat_kernel_order > 0
-            self.theta = nn.Parameter(torch.full((self.num_heads,), config.theta), requires_grad=self.train_theta)
+            self.theta = nn.Parameter(torch.full((self.num_heads,), config.theta), requires_grad=True)
         else:
             self.register_parameter("theta", None)
 
@@ -333,7 +330,7 @@ class LongformerSelfAttention(nn.Module):
         A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
         A[:, :, radius] = 1.0
     
-        theta = F.relu(300 * self.theta.float())
+        theta = F.relu(300 * self.theta)
         orders = torch.arange(R + 1, device=device, dtype=dtype)
         coefficients = torch.exp(-theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :])
     
