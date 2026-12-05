@@ -327,28 +327,28 @@ class LongformerSelfAttention(nn.Module):
         degree = (positions + w + 1).clamp(max=seq_len) - (positions - w).clamp(min=0) - 1
         degree_band = degree[safe_positions]
     
-        A = torch.zeros(batch_size, seq_len, band_size, device=device, dtype=dtype)
-        A[:, :, radius] = 1.0
+        A = torch.zeros(seq_len, band_size, device=device, dtype=dtype)
+        A[:, radius] = 1.0
     
         theta = F.relu(300 * self.theta)
         orders = torch.arange(R + 1, device=device, dtype=dtype)
         coefficients = torch.exp(-theta[:, None] + orders[None, :] * theta.log()[:, None] - torch.lgamma(orders + 1)[None, :])
     
-        heat = torch.zeros(batch_size, self.num_heads, seq_len, band_size, device=device, dtype=dtype)
+        heat = torch.zeros(self.num_heads, seq_len, band_size, device=device, dtype=dtype)
     
         columns = torch.arange(band_size, device=device)
         sum_left = (columns - w).clamp(min=0)
         sum_right = (columns + w + 1).clamp(max=band_size)
     
         for r in range(R + 1):
-            heat = heat + A[:, None, :, :] * coefficients[:, r][None, :, None, None]
+            heat = heat + A[None, :, :] * coefficients[:, r, None, None]
     
             if r == R:
                 break
     
             cumulative = F.pad(A.cumsum(dim=-1), (1, 0))
-            window_sum = cumulative[:, :, sum_right] - cumulative[:, :, sum_left]
+            window_sum = cumulative[:, sum_right] - cumulative[:, sum_left]
             A = (window_sum - A) / (2 * w) + A * (1.0 - degree_band / (2 * w))
-            A = A.masked_fill(~in_bounds.unsqueeze(0), 0.0)
+            A = A.masked_fill(~in_bounds, 0.0)
     
-        return heat.clamp_min(torch.finfo(dtype).tiny).log()
+        return heat.clamp_min(torch.finfo(dtype).tiny).log().unsqueeze(0)
