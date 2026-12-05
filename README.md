@@ -62,7 +62,7 @@ therefore, it is suitable for finetuning on downstream tasks but not a good choi
 
     ```bash
     conda create --name longformer python=3.7
-    conda activate longformer
+    conda activate heatformer
     conda install cudatoolkit=10.0
     pip install git+https://github.com/letamquang-ai/Heatformer.git
     ```
