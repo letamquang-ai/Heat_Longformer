@@ -350,5 +350,8 @@ class LongformerSelfAttention(nn.Module):
             window_sum = cumulative[:, sum_right] - cumulative[:, sum_left]
             A = (window_sum - A) / (2 * w) + A * (1.0 - degree_band / (2 * w))
             A = A.masked_fill(~in_bounds, 0.0)
-    
-        return heat.clamp_min(torch.finfo(dtype).tiny).log().unsqueeze(0)
+            
+        heat = heat.clamp_min(torch.finfo(dtype).tiny).log().unsqueeze(0)
+        
+        mask_invalid_locations(heat, radius, 1, False)
+        return heat
