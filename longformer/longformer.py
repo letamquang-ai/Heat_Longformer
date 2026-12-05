@@ -310,7 +310,7 @@ class LongformerSelfAttention(nn.Module):
         P = I - L/(2w).
     
         Returns:
-            Tensor of shape [batch_size, num_heads, seq_len, 2*radius+1].
+            Tensor of shape [1, num_heads, seq_len, 2*radius+1].
         """
         w = self.attention_window
         R = self.heat_kernel_order
